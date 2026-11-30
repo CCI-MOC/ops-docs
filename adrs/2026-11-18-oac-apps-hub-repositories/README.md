@@ -27,10 +27,10 @@ staging to production ([MOC-issues #804][804]).
 flowchart TD
     op["Operator, once per hub: render bootstrap chart with hubName, oc apply"]
     boot["bootstrap Application"]
-    as["applicationsets chart: 15 ApplicationSets, 2 Applications"]
+    as["applicationsets chart: 17 ApplicationSets, 2 Applications"]
     hc["hub-components: fixed list of 24 charts, plus a compliance set on marked hubs"]
     hcl["hosted-clusters and hosted-cluster-compliance: one per directory"]
-    ms["11 managed sets: chart list times ACM placement"]
+    ms["13 managed sets: chart list times ACM placement"]
     ca["cluster-apps and hub-pure-cosi"]
     render["Argo CD renders each chart with values layered per hub and per cluster"]
 
@@ -42,18 +42,18 @@ flowchart TD
     hcl -. "ACM imports the new cluster, placements then match" .-> ms
 ```
 
-Every arrow in that picture reads `oac-apps` at `main`. At commit `d513176`
-that is 28 references in 24 files: the bootstrap Application, the 17 templates
-under `applicationsets/templates/`, and six drop-in Applications under
+Every arrow in that picture reads `oac-apps` at `main`. At commit `41f44da`
+that is 33 references in 25 files: the bootstrap Application, the 19 templates
+under `applicationsets/templates/`, and five drop-in Applications under
 `apps/`.
 
 ### What is in the repository
 
 | Item | Count |
 |---|---|
-| Hubs | 5 (`oac-dev-infra`, `oac-prod-infra`, `nist-dev-infra`, `bu-ist-demo-infra`, `compliant-dev-infra`) |
-| Hosted clusters | 6 |
-| Charts | 57 |
+| Hubs | 4 (`oac-dev-infra`, `oac-prod-infra`, `bu-ist-demo-infra`, `compliant-dev-infra`) |
+| Hosted clusters | 7 |
+| Charts | 60 |
 | Directories keyed by hub name | 4 (`values/`, `hosted-clusters/`, `apps/`, `kustomize/pure-cosi/overlays/`) |
 
 ### What works and should be kept
@@ -76,20 +76,20 @@ split practical, and this ADR does not change it.
    (3.4.5, access restrictions for change).
 3. The common component list does not fit every hub. `hub-components` deploys
    the same 24 charts everywhere. Rendering each chart with each hub's values
-   gives the following. This is from rendering the charts, not from Argo CD on
-   the clusters, and still needs confirming there.
+   gives the following. This is from rendering the charts with `helm template`
+   (Helm 3.18.5) at commit `41f44da`, not from Argo CD on the clusters, and
+   still needs confirming there.
 
    | Hub | Charts that render | Charts that fail on a required value |
    |---|---|---|
    | `oac-dev-infra` | 24 of 24 | none |
    | `oac-prod-infra` | 24 of 24 | none |
-   | `nist-dev-infra` | 22 of 24 | `lvmcluster`, `cluster-version` |
    | `bu-ist-demo-infra` | 22 of 24 | `lvmcluster`, `object-storage-proxy` |
    | `compliant-dev-infra` | 24 of 24 | none |
 
    We already work around this in two ways. `github-oauth`,
    `github-group-sync` and `keycloak-oauth` are per-hub drop-ins under `apps/`
-   (`keycloak-oauth` is now a drop-in on four of the five hubs). Compliance
+   (`keycloak-oauth` is now a drop-in on three of the four hubs). Compliance
    charts are switched on per hub by the `compliance.yaml` marker, through
    `hub-components-compliance` and `hosted-cluster-compliance`.
 
@@ -104,6 +104,9 @@ We separate code from configuration, following the discussion in
 - Each hub repository states which release of `oac-apps` the hub runs.
 - Existing OAC hubs are not migrated. They are due to be decommissioned, and
   their directories are removed from `oac-apps` when they go.
+- `compliant-dev-infra` is not covered by that. It is proposed as the MOC 1.5
+  development hub ([MOC-issues #790][790]) and is not due to be
+  decommissioned. Whether it moves to a hub repository is open question 8.
 
 ### Repository layout
 
@@ -208,6 +211,11 @@ to `hub-components` on `main`, a hub pinned at `v1.0.0` generates an
 Application for a chart that is not in its release. A change to an
 ApplicationSet template would also reach a compliant hub without passing that
 hub's review.
+
+[MOC-issues #831][831] is a current example. Its last step removes
+`patch-operator` from the `hub-components` list. That is a change to a
+template, not to a chart, so with a charts-only pin it would reach every hub
+on merge, including a hub pinned to an older release.
 
 Instead, the hand-applied bootstrap Application does one thing, which is to
 watch a directory in the hub repository:
@@ -316,7 +324,10 @@ difference attached.
    changes.
 2. Start tagging releases of `oac-apps`.
 3. Create the hub repository for MOC 1.5 development and bring that hub up
-   from it.
+   from it. If MOC 1.5 development reuses `compliant-dev-infra`, this step is
+   a migration of a running hub instead: create its hub repository, move its
+   directories out of `oac-apps`, and replace its bootstrap Application with
+   one that reads the hub repository. That path has not been tried.
 4. When the current OAC clusters are decommissioned, remove the hub
    directories from `oac-apps`.
 5. Rename `oac-apps` if desired.
@@ -359,6 +370,17 @@ difference attached.
 - The hub repository names a path inside `oac-apps`. Renaming
   `applicationsets/` would touch every hub repository.
 
+### Not changed
+
+- The pin covers what Argo CD deploys, which is `oac-apps`. It does not cover
+  `oac-infra`. Nothing in `oac-infra` reaches a hub on merge, but its
+  playbooks are run from `main` against a shared inventory and the repository
+  has no tags. A later change can be run against a hub that was built with
+  older code. See open question 9.
+- Hubs without a hub repository keep following `main`. A change that has to
+  be held back from one of them still needs its own gate, as the per-chart
+  flag in [MOC-issues #831][831] does.
+
 ### Work this implies
 
 - Every template under `applicationsets/templates/` takes the configuration
@@ -395,7 +417,8 @@ difference attached.
 - A release bump rolling through all four levels.
 - Argo CD reading a private hub repository as a `$config` ref source.
 - Whether the Applications in the Context table are in error on
-  `nist-dev-infra` and `bu-ist-demo-infra` today.
+  `bu-ist-demo-infra` today.
+- Moving a running hub from `oac-apps` to a hub repository.
 
 ### Open questions
 
@@ -417,6 +440,11 @@ difference attached.
    directory per hub?
 7. Are hub repositories private ([ops-docs PR #49][ops49]), and which
    credential does Argo CD use to read them?
+8. If MOC 1.5 development reuses `compliant-dev-infra`
+   ([MOC-issues #790][790]), does that hub move to a hub repository, or stay
+   on `oac-apps` at `main`?
+9. Should each hub repository record the `oac-infra` commit the hub was built
+   or last updated from?
 
 ## See also
 
@@ -428,16 +456,22 @@ difference attached.
   into compliant clusters?
 - [MOC-issues #804][804]: Implement desired changes to oac-apps and possible
   new cluster repositories
+- [MOC-issues #790][790]: Identify hardware for building MOC 1.5 dev,
+  staging and production clusters
+- [MOC-issues #831][831]: Remove patch-operator: move its Patches to ACM
+  ConfigurationPolicies
 - [Multi-hub values layering design][multihub] in `oac-apps`
 - [ops-docs PR #49][ops49]: Split platform configuration into public and
   private repositories
 - [ops-docs PR #59][ops59]: GitOps Reconciliation and Change Control
 - [ADR PRs policy](../../policies/2026-10-22-adr-prs/)
 
+[790]: https://github.com/CCI-MOC/MOC-issues/issues/790
 [801]: https://github.com/CCI-MOC/MOC-issues/issues/801
 [802]: https://github.com/CCI-MOC/MOC-issues/issues/802
 [803]: https://github.com/CCI-MOC/MOC-issues/issues/803
 [804]: https://github.com/CCI-MOC/MOC-issues/issues/804
+[831]: https://github.com/CCI-MOC/MOC-issues/issues/831
 [multihub]: https://github.com/CCI-MOC/oac-apps/blob/d51317683a6b262c7d1470a113710ef134750cbf/docs/superpowers/specs/2026-08-26-multi-hub-values-layering-design.md
 [ops49]: https://github.com/CCI-MOC/ops-docs/pull/49
 [ops59]: https://github.com/CCI-MOC/ops-docs/pull/59
