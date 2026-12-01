@@ -106,7 +106,11 @@ We separate code from configuration, following the discussion in
   their directories are removed from `oac-apps` when they go.
 - `compliant-dev-infra` is not covered by that. It is proposed as the MOC 1.5
   development hub ([MOC-issues #790][790]) and is not due to be
-  decommissioned. Whether it moves to a hub repository is open question 8.
+  decommissioned. It stays on `oac-apps` at `main` for now: compliance work
+  is in active development there against a mid-January deadline, and moving
+  a running hub in the middle of that is not worth the disruption. When it
+  moves is open question 8.
+- Hub repositories are named `hub-config-<name>`.
 
 ### Repository layout
 
@@ -172,7 +176,8 @@ An earlier sketch in [#802][802] derived the URL from the hub name
 would pick up that template on merge and look for repositories that do not
 exist. With the default, and with `chartsVersion` defaulting to `main`,
 existing hubs are unaffected and only a new hub sets either value. It also
-keeps the repository naming convention out of the templates.
+keeps the repository naming convention, `hub-config-<name>`, out of the
+templates, so the convention can change without a chart release.
 
 This was applied to `bootstrap` and `hub-components` in a scratch copy and
 rendered for both cases (Helm v4 template engine, no cluster):
@@ -229,7 +234,7 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: https://github.com/CCI-MOC/moc-1.5-dev-hub.git
+    repoURL: https://github.com/CCI-MOC/hub-config-moc-dev.git
     targetRevision: main
     path: bootstrap
   destination:
@@ -261,7 +266,7 @@ spec:
         - name: hubName
           value: moc-dev
         - name: configRepoURL
-          value: https://github.com/CCI-MOC/moc-1.5-dev-hub.git
+          value: https://github.com/CCI-MOC/hub-config-moc-dev.git
         - name: chartsVersion
           value: *release
   destination:
@@ -274,8 +279,8 @@ spec:
 ```
 
 The YAML anchor means the release is typed once, so the templates and the
-charts cannot drift apart. The repository name `moc-1.5-dev-hub` is a
-placeholder.
+charts cannot drift apart. The hub name `moc-dev` is a placeholder; the
+repository name follows from it as `hub-config-moc-dev`.
 
 ```mermaid
 flowchart TD
@@ -302,6 +307,10 @@ changes the one line in `bootstrap/applicationsets.yaml`.
 - Review rules are per repository. A compliant hub can require a compliance
   reviewer through CODEOWNERS and branch protection without affecting a
   development hub.
+- Promotion should not depend on one person. The people who may promote to a
+  hub, and the people who may review for it, are groups, so that a release is
+  not held up when someone is away. How those groups are set up is open
+  question 3.
 - A development hub may set the release to `main` and behave as hubs do today.
 - Development, staging and production hubs each carry their own pin, so a
   release moves from one to the next as one small pull request per hub.
@@ -323,14 +332,17 @@ difference attached.
    `applicationsets` charts, both defaulting to today's behavior. No hub
    changes.
 2. Start tagging releases of `oac-apps`.
-3. Create the hub repository for MOC 1.5 development and bring that hub up
-   from it. If MOC 1.5 development reuses `compliant-dev-infra`, this step is
-   a migration of a running hub instead: create its hub repository, move its
-   directories out of `oac-apps`, and replace its bootstrap Application with
-   one that reads the hub repository. That path has not been tried.
-4. When the current OAC clusters are decommissioned, remove the hub
+3. Create the first hub repository for the next hub that is built from
+   scratch, and bring that hub up from it. `compliant-dev-infra` is not that
+   hub; it stays on `oac-apps` through this step.
+4. Once the compliance work on `compliant-dev-infra` has landed, decide
+   whether to move it (open question 8). Moving it is a migration of a
+   running hub: create its hub repository, move its directories out of
+   `oac-apps`, and replace its bootstrap Application with one that reads the
+   hub repository. That path has not been tried.
+5. When the current OAC clusters are decommissioned, remove the hub
    directories from `oac-apps`.
-5. Rename `oac-apps` if desired.
+6. Rename `oac-apps` if desired.
 
 ### Alternatives considered
 
@@ -380,6 +392,12 @@ difference attached.
 - Hubs without a hub repository keep following `main`. A change that has to
   be held back from one of them still needs its own gate, as the per-chart
   flag in [MOC-issues #831][831] does.
+- That includes `compliant-dev-infra` for as long as it stays on `oac-apps`.
+  Until it moves, a merge to `main` reaches a compliant hub without a
+  per-hub approval, and the first difficulty in the Context section still
+  applies to it. The other two layers from [MOC-issues #803][803], CI that
+  renders with that hub's values and admission policy on the cluster, are
+  what stand in front of it in the meantime.
 
 ### Work this implies
 
@@ -426,23 +444,32 @@ difference attached.
    level, or is pinning only the charts enough to start with? Likewise, is a
    default of `oac-apps` for the configuration repository URL acceptable, or
    should existing hubs get hub repositories too?
-2. What is the naming convention for hub repositories?
+2. Settled in review: hub repositories are named `hub-config-<name>`.
 3. Who promotes a release to a compliant hub, how often, and who is the
    compliance reviewer? The discussion in [#803][803] suggests roughly monthly
    promotion and a reviewer from IS&T or InfoSec, possibly with an automated
-   first pass. None of that is settled.
+   first pass. Review agreed that both should be groups and not one person.
+   Who is in those groups, and how membership is granted, is not the team's
+   decision alone and probably needs its own policy write-up.
 4. Do all compliant hubs share one release tag to start with, or does each
-   move on its own? The pin allows either.
+   move on its own? The pin allows either. One view from review is that a
+   compliant hub simply starts at whatever release is current when it is
+   created.
 5. Should per-hub components be driven by markers, as compliance is now, or
-   by a list in values, replacing the drop-ins?
+   by a list in values, replacing the drop-ins? Review raised a related
+   point: "compliant" could be cluster metadata of the same kind as "GPU
+   cluster", so that cluster attributes are not managed through two
+   mechanisms. That is treated as an implementation detail and is not decided
+   here.
 6. Do hubs that share an environment (for example development, staging and
    production for MOC 1.5) each get a repository, or share one with a
    directory per hub?
 7. Are hub repositories private ([ops-docs PR #49][ops49]), and which
    credential does Argo CD use to read them?
-8. If MOC 1.5 development reuses `compliant-dev-infra`
-   ([MOC-issues #790][790]), does that hub move to a hub repository, or stay
-   on `oac-apps` at `main`?
+8. `compliant-dev-infra` stays on `oac-apps` at `main` for now (see the
+   Decision). When does it move to a hub repository, and what is the trigger:
+   the compliance work landing, the first hub repository having been proven
+   on another hub, or something else?
 9. Should each hub repository record the `oac-infra` commit the hub was built
    or last updated from?
 
