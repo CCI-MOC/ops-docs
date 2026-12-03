@@ -161,31 +161,34 @@ overlay moves with the rest because it is also keyed by hub name, and
 
 ### Finding the hub repository
 
-The location of the hub repository is a value with a default, so that a hub
-which sets nothing keeps reading its configuration from `oac-apps`:
+The location of the hub repository is a value with an empty default, so that
+a hub which sets nothing keeps reading its configuration from `oac-apps`:
 
 <!-- {% raw %} -->
 ```
 {{- $hub := required "hubName must be set" .Values.hubName }}
-{{- $configRepoURL := .Values.configRepoURL | default "https://github.com/CCI-MOC/oac-apps.git" }}
+{{- $configRepoURL := .Values.configRepoURL }}
 ```
 <!-- {% endraw %} -->
 
 An earlier sketch in [#802][802] derived the URL from the hub name
 (`CCI-MOC/<hub>-config`). Because every hub tracks `main`, the existing hubs
 would pick up that template on merge and look for repositories that do not
-exist. With the default, and with `chartsVersion` defaulting to `main`,
-existing hubs are unaffected and only a new hub sets either value. It also
-keeps the repository naming convention, `hub-config-<name>`, out of the
-templates, so the convention can change without a chart release.
+exist. With the empty default, and with `chartsVersion` defaulting to
+`main`, existing hubs are unaffected and only a new hub sets either value.
+Empty rather than the `oac-apps` URL because the templates have to tell the
+two cases apart: a hub with its own repository gets a second source, and one
+without keeps the single source it has today. It also keeps the repository
+naming convention, `hub-config-<name>`, out of the templates, so the
+convention can change without a chart release.
 
 This was applied to `bootstrap` and `hub-components` in a scratch copy and
-rendered for both cases (Helm v4 template engine, no cluster):
+rendered for both cases (Helm 3.18.5, no cluster):
 
 | Case | Configuration source | Charts source |
 |---|---|---|
-| Existing hub, nothing set | `oac-apps` at `main` | `oac-apps` at `main` |
-| New hub, both values set | hub repository at `main` | `oac-apps` at `v1.0.0` |
+| Existing hub, nothing set | `oac-apps` at `main`, one source | `oac-apps` at `main` |
+| New hub, both values set | hub repository at `main`, `$config` ref | `oac-apps` at `v1.0.0` |
 
 ### Visibility and access
 
@@ -435,8 +438,8 @@ difference attached.
 ### Work this implies
 
 - Every template under `applicationsets/templates/` takes the configuration
-  repository as a second source and uses the pinned release for the chart
-  source.
+  repository as a second source when the hub has one, and uses the pinned
+  release for the chart source.
 - The git generators in `hosted-clusters`, `hosted-cluster-compliance` and
   `hub-components-compliance` read cluster directories and the
   `compliance.yaml` marker. They need the configuration repository URL in the
@@ -462,9 +465,8 @@ difference attached.
 
 ### Not yet tested
 
-- Argo CD behavior on a cluster: two sources that point at the same repository
-  (the existing-hub case), `ignoreMissingValueFiles` with a `$config` ref, and
-  the YAML anchor surviving manifest parsing.
+- Argo CD behavior on a cluster: `ignoreMissingValueFiles` with a `$config`
+  ref, and the YAML anchor surviving manifest parsing.
 - A release bump rolling through all four levels.
 - Argo CD reading a private hub repository as a `$config` ref source.
 - Whether the Applications in the Context table are in error on
