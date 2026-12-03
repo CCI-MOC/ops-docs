@@ -7,10 +7,10 @@ standards: [nist-cm]
 > This is a draft, opened to get discussion going toward a consensus. It
 > writes up the approach tzumainn proposed in [MOC-issues #802][802], with
 > the compliance layering EldritchJS described in [MOC-issues #803][803].
-> The structure is theirs. Two parts are additions that nobody has agreed to
-> yet: the default for the configuration repository URL, and pinning
-> `applicationsets` together with the charts. Both are listed under open
-> questions, and the document should change to match whatever #802 settles.
+> The structure is theirs. Review has settled the hub repository naming and
+> that the release pin covers `applicationsets` as well as the charts. The
+> default for the configuration repository URL is still an addition nobody has
+> agreed to, and the document should change to match whatever #802 settles.
 
 ## Context
 
@@ -109,7 +109,7 @@ We separate code from configuration, following the discussion in
   decommissioned. It stays on `oac-apps` at `main` for now: compliance work
   is in active development there against a mid-January deadline, and moving
   a running hub in the middle of that is not worth the disruption. When it
-  moves is open question 8.
+  moves is open question 7.
 - Hub repositories are named `hub-config-<name>`.
 
 ### Repository layout
@@ -310,7 +310,7 @@ changes the one line in `bootstrap/applicationsets.yaml`.
 - Promotion should not depend on one person. The people who may promote to a
   hub, and the people who may review for it, are groups, so that a release is
   not held up when someone is away. How those groups are set up is open
-  question 3.
+  question 2.
 - A development hub may set the release to `main` and behave as hubs do today.
 - Development, staging and production hubs each carry their own pin, so a
   release moves from one to the next as one small pull request per hub.
@@ -336,7 +336,7 @@ difference attached.
    scratch, and bring that hub up from it. `compliant-dev-infra` is not that
    hub; it stays on `oac-apps` through this step.
 4. Once the compliance work on `compliant-dev-infra` has landed, decide
-   whether to move it (open question 8). Moving it is a migration of a
+   whether to move it (open question 7). Moving it is a migration of a
    running hub: create its hub repository, move its directories out of
    `oac-apps`, and replace its bootstrap Application with one that reads the
    hub repository. That path has not been tried.
@@ -388,7 +388,7 @@ difference attached.
   `oac-infra`. Nothing in `oac-infra` reaches a hub on merge, but its
   playbooks are run from `main` against a shared inventory and the repository
   has no tags. A later change can be run against a hub that was built with
-  older code. See open question 9.
+  older code. See open question 8.
 - Hubs without a hub repository keep following `main`. A change that has to
   be held back from one of them still needs its own gate, as the per-chart
   flag in [MOC-issues #831][831] does.
@@ -438,39 +438,44 @@ difference attached.
   `bu-ist-demo-infra` today.
 - Moving a running hub from `oac-apps` to a hub repository.
 
+### Settled in review
+
+- Hub repositories are named `hub-config-<name>`.
+- The release pin covers the `applicationsets` templates as well as the
+  charts. A pin on the charts alone would let a template change reach a
+  compliant hub without that hub's review, and a release of the repository
+  pins both in any case.
+
 ### Open questions
 
-1. Is pinning `applicationsets` together with the charts worth the extra
-   level, or is pinning only the charts enough to start with? Likewise, is a
-   default of `oac-apps` for the configuration repository URL acceptable, or
-   should existing hubs get hub repositories too?
-2. Settled in review: hub repositories are named `hub-config-<name>`.
-3. Who promotes a release to a compliant hub, how often, and who is the
+1. Is a default of `oac-apps` for the configuration repository URL
+   acceptable, or should existing hubs get hub repositories too?
+2. Who promotes a release to a compliant hub, how often, and who is the
    compliance reviewer? The discussion in [#803][803] suggests roughly monthly
    promotion and a reviewer from IS&T or InfoSec, possibly with an automated
    first pass. Review agreed that both should be groups and not one person.
    Who is in those groups, and how membership is granted, is not the team's
    decision alone and probably needs its own policy write-up.
-4. Do all compliant hubs share one release tag to start with, or does each
+3. Do all compliant hubs share one release tag to start with, or does each
    move on its own? The pin allows either. One view from review is that a
    compliant hub simply starts at whatever release is current when it is
    created.
-5. Should per-hub components be driven by markers, as compliance is now, or
+4. Should per-hub components be driven by markers, as compliance is now, or
    by a list in values, replacing the drop-ins? Review raised a related
    point: "compliant" could be cluster metadata of the same kind as "GPU
    cluster", so that cluster attributes are not managed through two
    mechanisms. That is treated as an implementation detail and is not decided
    here.
-6. Do hubs that share an environment (for example development, staging and
+5. Do hubs that share an environment (for example development, staging and
    production for MOC 1.5) each get a repository, or share one with a
    directory per hub?
-7. Are hub repositories private ([ops-docs PR #49][ops49]), and which
+6. Are hub repositories private ([ops-docs PR #49][ops49]), and which
    credential does Argo CD use to read them?
-8. `compliant-dev-infra` stays on `oac-apps` at `main` for now (see the
+7. `compliant-dev-infra` stays on `oac-apps` at `main` for now (see the
    Decision). When does it move to a hub repository, and what is the trigger:
    the compliance work landing, the first hub repository having been proven
    on another hub, or something else?
-9. Should each hub repository record the `oac-infra` commit the hub was built
+8. Should each hub repository record the `oac-infra` commit the hub was built
    or last updated from?
 
 ## See also
