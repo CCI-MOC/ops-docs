@@ -297,6 +297,39 @@ flowchart TD
     appl --> vals
 ```
 
+### What a generated Application becomes
+
+`hub-components` renders one Application per component, 24 of them on every
+hub, so it is the shape to read first. For `nmstate` on `oac-prod-infra`, the
+Application is
+[hub-components-before.yaml](examples/hub-components-before.yaml) today and
+[hub-components-after.yaml](examples/hub-components-after.yaml) with the hub
+pinned at `v1.0.0` and its configuration in `hub-config-oac-prod-infra`.
+
+The chart source moves to the release. The values become a second source
+marked `ref: config`, which the templates address as `$config`, and each
+value file gains that prefix: `/values/oac-prod-infra/nmstate.yaml` becomes
+`$config/values/oac-prod-infra/nmstate.yaml`. Nothing else about the
+Application changes: same name, destination, ignore rules and sync policy.
+
+The template change is in
+[hub-components-template.diff](examples/hub-components-template.diff). The
+`$config` prefix and the second source are emitted only when
+`configRepoURL` is set. A hub that sets neither it nor `chartsVersion`
+keeps one source, now written as a one-entry `sources` list, and reads the
+same paths as today; its rendered values and chart source are unchanged.
+That is why `configRepoURL` defaults to empty rather than to the `oac-apps`
+URL, and why the templates never need two sources pointing at the same
+repository.
+
+The git generators that walk hub directories change as well, with no chart
+source involved: the generator reads the hub repository, and the value
+files it points at move behind the same `$config` ref. See
+[hosted-clusters-template.diff](examples/hosted-clusters-template.diff).
+
+Both diffs are against `oac-apps` at `41f44da`, and both templates render
+under Helm 3.18.5 with the values set and unset.
+
 ### Promoting a release to a hub
 
 A release reaches a hub through a pull request to that hub's repository which

@@ -1,0 +1,44 @@
+# The same Application after the split: the hub is pinned to release v1.0.0
+# of `oac-apps` and keeps its configuration in `hub-config-oac-prod-infra`.
+# This is the output of hub-components-template.diff rendered with Helm
+# 3.18.5, with nmstate substituted for the ApplicationSet element.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: hub-nmstate
+  namespace: openshift-gitops
+spec:
+  project: default
+  sources:
+    - repoURL: https://github.com/CCI-MOC/oac-apps.git
+      targetRevision: v1.0.0
+      path: charts/nmstate
+      helm:
+        ignoreMissingValueFiles: true
+        valueFiles:
+          - $config/values/oac-prod-infra/nmstate.yaml
+          - $config/values/oac-prod-infra/local-cluster/nmstate.yaml
+    - repoURL: https://github.com/CCI-MOC/hub-config-oac-prod-infra.git
+      targetRevision: main
+      ref: config
+  destination:
+    server: https://kubernetes.default.svc
+  ignoreDifferences:
+    - group: ""
+      kind: ConfigMap
+      name: cluster-monitoring-config
+      namespace: openshift-monitoring
+      managedFieldsManagers:
+        - endpoint-monitoring-operator
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - RespectIgnoreDifferences=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 10m
