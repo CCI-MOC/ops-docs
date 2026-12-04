@@ -198,7 +198,7 @@ result is reproducible and adoptable elsewhere.
 
 ## K
 
-**Keycloak** — Identity and access management used for cluster user identity
+**Keycloak** — Identity and access management application used for cluster user identity
 and federation.
 
 ## L
