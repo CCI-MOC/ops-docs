@@ -239,7 +239,7 @@ inherited.
 
 ## N
 
-**NetBox** — Open-source source of truth for network and hardware inventory:
+**NetBox** — Open-source tool for network and hardware inventory:
 servers, racks, cabling, IPAM, VLAN allocation.
 
 **NetworkPolicy** — Namespace-scoped pod traffic policy, set by the tenant.
