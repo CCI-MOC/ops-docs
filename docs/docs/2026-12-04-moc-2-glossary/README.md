@@ -173,10 +173,11 @@ provider, which is where MFA is enforced.
 run as pods on a shared cluster rather than on each cluster's own nodes, while
 worker nodes stay dedicated.
 
+**Hub cluster** — The shared cluster that hosts the hosted control planes and shared services. Tenants must not reach its VLAN.
+
 ## I
 
-**Infra cluster** — The shared cluster that hosts control planes and shared
-services. Distinct from infra nodes.
+**Infra cluster** — See [Hub cluster](#h).
 
 **Ingress / Route** — How an application is published, fronted by a wildcard
 DNS record per cluster.
@@ -258,9 +259,6 @@ numbering, so say which revision you mean.
 
 **NIST SP 800-171A** — The assessment procedures for those requirements, and
 therefore the shape the evidence has to take.
-
-**Node roles** — Control plane, worker, and infra. Infra nodes are workers
-reserved for platform components, unrelated to the infra cluster.
 
 **Node VLAN** — The VLAN a cluster's nodes sit on, carrying the machine
 network.
