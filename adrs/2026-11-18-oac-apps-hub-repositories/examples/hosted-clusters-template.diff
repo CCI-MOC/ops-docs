@@ -1,0 +1,52 @@
+--- a/applicationsets/templates/hub/hosted-clusters.yaml
++++ b/applicationsets/templates/hub/hosted-clusters.yaml
+@@ -8,7 +8,7 @@
+   goTemplate: true
+   generators:
+     - git:
+-        repoURL: https://github.com/CCI-MOC/oac-apps.git
++        repoURL: {{ .Values.configRepoURL | default "https://github.com/CCI-MOC/oac-apps.git" | quote }}
+         revision: main
+         directories:
+           - path: "hosted-clusters/{{ $hub }}/*"
+@@ -18,18 +18,28 @@
+       namespace: openshift-gitops
+     spec:
+       project: default
+-      source:
+-        repoURL: https://github.com/CCI-MOC/oac-apps.git
+-        targetRevision: main
+-        path: charts/hosted-cluster
+-        helm:
+-          ignoreMissingValueFiles: true
+-          valueFiles:
+-            # Hub-level defaults (e.g. baseDomain, managementCluster) shared by
+-            # every hosted cluster on this hub, layered under the per-cluster
+-            # values.yaml so a cluster may still override them.
+-            - "/hosted-clusters/{{ $hub }}/values.yaml"
+-            - "/{{`{{.path.path}}`}}/values.yaml"
++      sources:
++        - repoURL: https://github.com/CCI-MOC/oac-apps.git
++          targetRevision: {{ .Values.chartsVersion | quote }}
++          path: charts/hosted-cluster
++          helm:
++            ignoreMissingValueFiles: true
++            valueFiles:
++              # Hub-level defaults (e.g. baseDomain, managementCluster) shared
++              # by every hosted cluster on this hub, layered under the
++              # per-cluster values.yaml so a cluster may still override them.
++            {{- if .Values.configRepoURL }}
++              - "$config/hosted-clusters/{{ $hub }}/values.yaml"
++              - "$config/{{`{{.path.path}}`}}/values.yaml"
++            {{- else }}
++              - "/hosted-clusters/{{ $hub }}/values.yaml"
++              - "/{{`{{.path.path}}`}}/values.yaml"
++            {{- end }}
++        {{- if .Values.configRepoURL }}
++        - repoURL: {{ .Values.configRepoURL | quote }}
++          targetRevision: main
++          ref: config
++        {{- end }}
+       destination:
+         server: https://kubernetes.default.svc
+         namespace: clusters
