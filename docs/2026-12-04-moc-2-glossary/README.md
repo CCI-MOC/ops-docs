@@ -1,4 +1,3 @@
-
 ---
 title: MOC 2.0 glossary
 ---
