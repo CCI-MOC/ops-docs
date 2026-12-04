@@ -335,7 +335,7 @@ Standard](https://www.bu.edu/policies/vulnerability-management-standard/).
 **Scan of Record** — The official, scheduled vulnerability and configuration
 scan whose results are retained as evidence and drive remediation tickets.
 
-**SDLC (System development life cycle)** — The managed progression of software
+**SDLC (Software development life cycle)** — The managed progression of software
 and configuration from inception through disposal, with security considered at
 each stage.
 
