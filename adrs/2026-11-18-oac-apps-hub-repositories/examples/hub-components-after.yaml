@@ -1,7 +1,9 @@
 # The same Application after the split: the hub is pinned to release v1.0.0
 # of `oac-apps` and keeps its configuration in `hub-config-oac-prod-infra`.
-# This is the output of hub-components-template.diff rendered with Helm
-# 3.18.5, with nmstate substituted for the ApplicationSet element.
+# The example uses the template from hub-components-template.diff rendered
+# with Helm 3.18.5, with nmstate substituted for the ApplicationSet element.
+# `metadata.namespace` is not in the template; the ApplicationSet controller
+# creates generated Applications in its own namespace, `openshift-gitops`.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

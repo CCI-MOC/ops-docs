@@ -2,6 +2,8 @@
 # split. This is the `nmstate` element on `oac-prod-infra`, expanded from
 # `applicationsets/templates/hub/hub-components.yaml` in `oac-apps` at
 # commit 41f44da. The other 23 elements differ only in the component name.
+# `metadata.namespace` is not in the template; the ApplicationSet controller
+# creates generated Applications in its own namespace, `openshift-gitops`.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

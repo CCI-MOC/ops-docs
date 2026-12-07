@@ -77,8 +77,9 @@ split practical, and this ADR does not change it.
 3. The common component list does not fit every hub. `hub-components` deploys
    the same 24 charts everywhere. Rendering each chart with each hub's values
    gives the following. This is from rendering the charts with `helm template`
-   (Helm 3.18.5) at commit `41f44da`, not from Argo CD on the clusters, and
-   still needs confirming there.
+   (Helm 3.18.5) at commit `41f44da`, after running `helm dependency build`
+   for each chart. This is not from Argo CD on the clusters and still needs
+   confirming there.
 
    | Hub | Charts that render | Charts that fail on a required value |
    |---|---|---|
@@ -316,7 +317,9 @@ value file gains that prefix: `/values/oac-prod-infra/nmstate.yaml` becomes
 Application changes: same name, destination, ignore rules and sync policy.
 
 The template change is in
-[hub-components-template.diff](examples/hub-components-template.diff). The
+[hub-components-template.diff](examples/hub-components-template.diff). The two
+values and their defaults are added to the chart in
+[applicationsets-values.diff](examples/applicationsets-values.diff). The
 `$config` prefix and the second source are emitted only when
 `configRepoURL` is set. A hub that sets neither it nor `chartsVersion`
 keeps one source, now written as a one-entry `sources` list, and reads the
@@ -330,7 +333,7 @@ source involved: the generator reads the hub repository, and the value
 files it points at move behind the same `$config` ref. See
 [hosted-clusters-template.diff](examples/hosted-clusters-template.diff).
 
-Both diffs are against `oac-apps` at `41f44da`, and both templates render
+All three diffs are against `oac-apps` at `41f44da`, and both templates render
 under Helm 3.18.5 with the values set and unset.
 
 ### Promoting a release to a hub
