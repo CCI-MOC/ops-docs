@@ -3,15 +3,6 @@ title: Separate hub configuration from oac-apps
 standards: [nist-cm]
 ---
 
-> [!NOTE]
-> This is a draft, opened to get discussion going toward a consensus. It
-> writes up the approach tzumainn proposed in [MOC-issues #802][802], with
-> the compliance layering EldritchJS described in [MOC-issues #803][803].
-> The structure is theirs. Review has settled the hub repository naming and
-> that the release pin covers `applicationsets` as well as the charts. The
-> default for the configuration repository URL is still an addition nobody has
-> agreed to, and the document should change to match whatever #802 settles.
-
 ## Context
 
 `oac-apps` holds both the Helm charts we deploy and the configuration of every
@@ -97,7 +88,8 @@ split practical, and this ADR does not change it.
 ## Decision
 
 We separate code from configuration, following the discussion in
-[MOC-issues #802][802].
+[MOC-issues #802][802]. The approach is the one tzumainn proposed there, with
+the compliance layering EldritchJS described in [MOC-issues #803][803].
 
 - `oac-apps` becomes the code repository and starts tagging releases.
 - Each hub, together with its hosted clusters, gets its own configuration
@@ -110,7 +102,7 @@ We separate code from configuration, following the discussion in
   decommissioned. It stays on `oac-apps` at `main` for now: compliance work
   is in active development there against a mid-January deadline, and moving
   a running hub in the middle of that is not worth the disruption. When it
-  moves is open question 7.
+  moves is deferred item 6.
 - Hub repositories are named `hub-config-<name>`.
 
 ### Repository layout
@@ -203,7 +195,7 @@ That has two consequences:
 - Argo CD needs a read credential for a private hub repository. It has to
   exist in `openshift-gitops` before the bootstrap Application is applied, so
   bringing up a hub gains one step. Argo CD supports GitHub App credentials
-  for repositories; which credential we use is an open question.
+  for repositories; which credential we use is deferred item 5.
 - Hub repositories, their branch protection and their required reviewers are
   created through [moc-github][moc-github], in line with the change control
   described in [ops-docs PR #59][ops59].
@@ -375,7 +367,7 @@ difference attached.
    scratch, and bring that hub up from it. `compliant-dev-infra` is not that
    hub; it stays on `oac-apps` through this step.
 4. Once the compliance work on `compliant-dev-infra` has landed, decide
-   whether to move it (open question 7). Moving it is a migration of a
+   whether to move it (deferred item 6). Moving it is a migration of a
    running hub: create its hub repository, move its directories out of
    `oac-apps`, and replace its bootstrap Application with one that reads the
    hub repository. That path has not been tried.
@@ -427,7 +419,7 @@ difference attached.
   `oac-infra`. Nothing in `oac-infra` reaches a hub on merge, but its
   playbooks are run from `main` against a shared inventory and the repository
   has no tags. A later change can be run against a hub that was built with
-  older code. See open question 8.
+  older code. See deferred item 7.
 - Hubs without a hub repository keep following `main`. A change that has to
   be held back from one of them still needs its own gate, as the per-chart
   flag in [MOC-issues #831][831] does.
@@ -468,6 +460,10 @@ difference attached.
 
 ### Not yet tested
 
+The counts, the per-hub render table and the example diffs were re-run from
+fresh clones with Helm 3.18.5 on 2026-12-07 and reproduce. The items below
+need a cluster and have not been done.
+
 - Argo CD behavior on a cluster: `ignoreMissingValueFiles` with a `$config`
   ref, and the YAML anchor surviving manifest parsing.
 - A release bump rolling through all four levels.
@@ -483,37 +479,42 @@ difference attached.
   charts. A pin on the charts alone would let a template change reach a
   compliant hub without that hub's review, and a release of the repository
   pins both in any case.
+- Existing hubs stay on `oac-apps` and new hubs start with a hub
+  repository. `configRepoURL` defaults to empty so that a hub which sets
+  nothing is unaffected.
 
-### Open questions
+### Deferred, not decided here
 
-1. Is a default of `oac-apps` for the configuration repository URL
-   acceptable, or should existing hubs get hub repositories too?
-2. Who promotes a release to a compliant hub, how often, and who is the
+Approving this ADR does not decide the following. They are expected to be
+settled during implementation ([MOC-issues #804][804]) unless an item says
+otherwise.
+
+1. Who promotes a release to a compliant hub, how often, and who is the
    compliance reviewer? The discussion in [#803][803] suggests roughly monthly
    promotion and a reviewer from IS&T or InfoSec, possibly with an automated
    first pass. Review agreed that both should be groups and not one person.
    Who is in those groups, and how membership is granted, is not the team's
    decision alone and probably needs its own policy write-up.
-3. Do all compliant hubs share one release tag to start with, or does each
+2. Do all compliant hubs share one release tag to start with, or does each
    move on its own? The pin allows either. One view from review is that a
    compliant hub simply starts at whatever release is current when it is
    created.
-4. Should per-hub components be driven by markers, as compliance is now, or
+3. Should per-hub components be driven by markers, as compliance is now, or
    by a list in values, replacing the drop-ins? Review raised a related
    point: "compliant" could be cluster metadata of the same kind as "GPU
    cluster", so that cluster attributes are not managed through two
    mechanisms. That is treated as an implementation detail and is not decided
    here.
-5. Do hubs that share an environment (for example development, staging and
+4. Do hubs that share an environment (for example development, staging and
    production for MOC 1.5) each get a repository, or share one with a
    directory per hub?
-6. Are hub repositories private ([ops-docs PR #49][ops49]), and which
+5. Are hub repositories private ([ops-docs PR #49][ops49]), and which
    credential does Argo CD use to read them?
-7. `compliant-dev-infra` stays on `oac-apps` at `main` for now (see the
+6. `compliant-dev-infra` stays on `oac-apps` at `main` for now (see the
    Decision). When does it move to a hub repository, and what is the trigger:
    the compliance work landing, the first hub repository having been proven
    on another hub, or something else?
-8. Should each hub repository record the `oac-infra` commit the hub was built
+7. Should each hub repository record the `oac-infra` commit the hub was built
    or last updated from?
 
 ## See also
