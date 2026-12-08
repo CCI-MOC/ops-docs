@@ -71,7 +71,9 @@ With the future of AWS's role in MOC 2.0 still being uncertain it is best not to
 
 ![Minimal Architecture](aws_min_architecture.png)
 
-Alerting and storage/querying paths are kept separate for clarity, with five primary producers feeding their respective pipelines.
+Alerting and storage/querying paths are kept separate for clarity, with seven primary producers feeding their respective pipelines.
+
+The EKS application logs are the most important here as this will be the pipeline for services such as Keycloak, LDAP, Cert Manager etc. EKS application logs will be collected via a DaemonSet on every node that will push logs to the CloudWatch Logs.
 
 ***AWS Clarification: AWS services that depend on Cloudtrail logs for signals such as EventBridge and GuardDuty auto-magically get their OWN INDIVIDUAL copy of Cloudtrail logs. Each service gets its own stream, so they don't depend on each other. If someone stops or breaks your trail, GuardDuty and Event history still see the activity. The fan-out happens inside AWS, so it doesn't cost you per copy.***
 
@@ -112,8 +114,19 @@ These are just some things I have thought of off the top of my head but a full c
 
 ## Consequences
 
-What becomes easier or more difficult to do because of this change?
+#### AWS
 
+What becomes easier or more difficult to do because of this![](image.png) change?
+
+- **Single-account blast radius:** Workloads, logs (S3), keys (KMS), detectors, and alerting live in one account; a compromised admin or root identity could tamper with alerting before a human responds.
+- **MOC 2.0 migration debt:** Integrating into a central SIEM later will require re-implementing EventBridge rules, Security Hub suppressions, and runbooks, leaving historical evidence split across platforms.
+- **AWS hosting cost:** Ongoing spend for native AWS logging, detection, and storage services.
+- **Duplicated operations:** Operators must maintain separate toolchains, alert channels, runbooks, and evidence workflows for on-prem vs. AWS.
+- **No cross-environment correlation:** Events cannot be correlated between on-prem and AWS logs.
+- **Manual response only:** Without automated remediation (SSM/Lambda), containment depends on humans reading and acting on email alerts.
+- **Manual investigation & reporting:** Ad-hoc Athena queries lack SIEM dashboards, saved timelines, and scheduled exports for recurring tasks (weekly AWS-06 drift reports, monthly AWS-21 KMS reviews).
+
+These are just some things I have thought of off the top of my head but a full compliance gap analysis must be performed for the final MOC 2.0 environment.
 
 ## Appendix: NIST SP 800-171 Rev 2 Controls
 
