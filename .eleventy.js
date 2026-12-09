@@ -8,6 +8,20 @@ export default function (eleventyConfig) {
 		"node_modules/mermaid/dist/mermaid.min.js": "_assets/mermaid.min.js",
 	});
 
+	// The adr/doc/policy/production-change tags are computed (see e.g.
+	// adrs/adrs.11tydata.js) so that only each document's README carries
+	// the tag, not its supporting subdocuments. Eleventy's automatic
+	// tag collections are built before computed data resolves, so they
+	// never see these tags — these collections re-derive them from each
+	// item's resolved data instead.
+	for (const tag of ["adr", "doc", "policy", "production-change"]) {
+		eleventyConfig.addCollection(tag, (collectionApi) =>
+			collectionApi
+				.getAll()
+				.filter((item) => item.data.tags?.includes(tag)),
+		);
+	}
+
 	const markdownLibrary = markdownIt({ html: true, typographer: true })
 		.use(markdownItGithubAlerts)
 		.use(markdownItAnchor, { level: [2, 3, 4] });
