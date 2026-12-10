@@ -1,0 +1,33 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+    name: hub-invoicing
+    namespace: openshift-gitops
+    finalizers:
+        - resources-finalizer.argocd.argoproj.io
+spec:
+    project: default
+    sources:
+        -   repoURL: https://github.com/CCI-MOC/oac-apps.git
+            targetRevision: {{ required "chartsVersion must be set" .Values.chartsVersion | quote }}
+            path: charts/invoicing
+            helm:
+                ignoreMissingValueFiles: true
+                valueFiles:
+                    - $config/values/oac-prod-infra/invoicing.yaml
+                    - $config/values/oac-prod-infra/local-cluster/invoicing.yaml
+        -   repoURL: {{ required "configRepoURL must be set" .Values.configRepoURL | quote }}
+            targetRevision: main
+            ref: config
+    destination:
+        server: https://kubernetes.default.svc
+    syncPolicy:
+        automated:
+            prune: true
+            selfHeal: true
+        retry:
+            limit: 5
+            backoff:
+                duration: 30s
+                factor: 2
+                maxDuration: 10m

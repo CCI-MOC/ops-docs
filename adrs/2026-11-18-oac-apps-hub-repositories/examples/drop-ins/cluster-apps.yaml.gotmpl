@@ -1,0 +1,42 @@
+{{- $hub := required "hubName must be set" .Values.hubName }}
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+    name: cluster-apps
+    namespace: openshift-gitops
+spec:
+    project: default
+    source:
+        {{- if .Values.configRepoURL }}
+        repoURL: {{ .Values.configRepoURL | quote }}
+        targetRevision: main
+        path: {{ printf "apps/%s" $hub | quote }}
+        helm:
+            parameters:
+                -   name: chartsVersion
+                    value: {{ required "chartsVersion must be set" .Values.chartsVersion | quote }}
+                    forceString: true
+                -   name: configRepoURL
+                    value: {{ .Values.configRepoURL | quote }}
+                    forceString: true
+        {{- else }}
+        repoURL: https://github.com/CCI-MOC/oac-apps.git
+        targetRevision: main
+        path: apps
+        directory:
+            recurse: true
+            include: {{ printf "%s/*" $hub | quote }}
+        {{- end }}
+    destination:
+        server: https://kubernetes.default.svc
+        namespace: openshift-gitops
+    syncPolicy:
+        automated:
+            prune: true
+            selfHeal: true
+        retry:
+            limit: 5
+            backoff:
+                duration: 30s
+                factor: 2
+                maxDuration: 10m

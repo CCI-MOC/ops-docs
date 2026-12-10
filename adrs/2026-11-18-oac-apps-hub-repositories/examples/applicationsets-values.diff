@@ -1,0 +1,16 @@
+diff --git a/applicationsets/values.yaml b/applicationsets/values.yaml
+index cea1100..08cfda7 100644
+--- a/applicationsets/values.yaml
++++ b/applicationsets/values.yaml
+@@ -2,3 +2,11 @@
+ # per-hub by the bootstrap Application and has no safe default, so it is
+ # left empty here and enforced with `required` in every template.
+ hubName: ""
++
++# configRepoURL is the hub's configuration repository. Empty means
++# the hub reads its configuration from this repository, as today.
++configRepoURL: ""
++# chartsVersion is the oac-apps revision the generated Applications
++# take their charts from. A hub with its own repository pins a
++# release here.
++chartsVersion: main
