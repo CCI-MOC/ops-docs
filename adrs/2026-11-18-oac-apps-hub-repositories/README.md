@@ -328,6 +328,84 @@ files it points at move behind the same `$config` ref. See
 All three diffs are against `oac-apps` at `41f44da`, and both templates render
 under Helm 3.18.5 with the values set and unset.
 
+### Keeping drop-ins on the hub release
+
+Keep the full Application manifests for optional deployments such as Keycloak
+OAuth and invoicing. Today `cluster-apps` applies the files under `apps/<hub>/`
+verbatim. Each child Application names its own source revision, so pinning the
+parent or deleting the child's `targetRevision` does not pass the pin down.
+While the current setup gives each drop-in control over its destination, sync
+policy and values, it also lets an `oac-apps` chart follow `main` independently
+of the rest of the hub.
+
+For a hub with a config repository, make `apps/<hub>/` one Helm chart.
+`cluster-apps` passes `chartsVersion` and `configRepoURL` to it. Each existing
+drop-in moves under `templates/` and uses `chartsVersion` for its `oac-apps`
+source. Helm renders one Application per drop-in. There is one `Chart.yaml`
+per hub, including an empty chart if the hub has no drop-ins. Hubs that stay
+on `oac-apps` keep the directory-mode parent and their existing drop-ins.
+
+The complete example uses `oac-prod-infra` to show the shape of a migration;
+the rollout below does not move that hub. Both charts are present in
+`oac-apps` at `b035a47`; invoicing is absent at `41f44da`, the baseline for the
+earlier examples. `v1.0.0` below is illustrative; use a release containing
+both charts.
+
+| Repository | Destination | Complete file |
+|---|---|---|
+| `oac-apps` | `applicationsets/templates/hub/cluster-apps.yaml` | [Parent Application template](examples/drop-ins/cluster-apps.yaml.gotmpl) |
+| `hub-config-oac-prod-infra` | `bootstrap/applicationsets.yaml` | [Application holding the release pin](examples/drop-ins/applicationsets.yaml) |
+| `hub-config-oac-prod-infra` | `apps/oac-prod-infra/Chart.yaml` | [Drop-in chart metadata](examples/drop-ins/Chart.yaml) |
+| `hub-config-oac-prod-infra` | `apps/oac-prod-infra/templates/keycloak-oauth.yaml` | [Keycloak OAuth template](examples/drop-ins/keycloak-oauth.yaml.gotmpl) |
+| `hub-config-oac-prod-infra` | `apps/oac-prod-infra/templates/invoicing.yaml` | [Invoicing template](examples/drop-ins/invoicing.yaml.gotmpl) |
+
+Use the destination filenames above when copying the examples. Move the
+existing Keycloak and invoicing values from
+`values/oac-prod-infra/local-cluster/` in `oac-apps` to the same path in the hub
+repo. The child Applications read them via `$config`, after the optional
+hub-wide values files. Their names, namespaces, destinations, finalizers and
+sync policies stay the same.
+
+With Helm 3.18.5, both Application templates render with two example release
+strings, an empty chart renders no Applications, and the drop-in templates
+fail to render without a pin. Directory-mode output matches the original
+`cluster-apps` at `41f44da`. The Argo CD handoff still needs a cluster test.
+
+#### Required checks
+
+The hub repo owns these templates, so it can also change them to bypass the
+pin. Require a render-and-validate check on hub repo pull requests, with the
+check defined outside the files that the pull request can change. Render the
+whole drop-in chart with the proposed pin and inspect each Application's
+`spec.source` or `spec.sources`. Every source that resolves to `oac-apps` must
+use the pinned revision. Review and record exceptions for genuinely external
+sources separately; those revisions are outside the hub pin.
+
+The check must also render each selected `oac-apps` chart at that release
+with the candidate hub values. Check that the intended values files exist:
+`ignoreMissingValueFiles` can hide a missing override. Show which Applications
+would be removed compared with the current configuration so reviewers can
+distinguish a deliberate removal from an accidental omission.
+
+#### Trade-offs
+
+- Keeping the full Application preserves per-app settings. Driving optional
+    apps from a component list would reduce repeated YAML but would also
+    require the shared template to expose each override a hub needs.
+- One invalid drop-in template can block the whole `cluster-apps` render.
+    Existing Applications can still reconcile their last applied specs, but
+    the parent cannot deliver an update until rendering is fixed.
+- A pin bump changes both desired chart revisions, but the children reconcile
+    independently. Consider promotion complete when the parent is synced and
+    both children are synced and healthy at the requested revision. Rolling
+    the pin back does not roll back values on the hub repo's `main`.
+- `cluster-apps` prunes removed Applications, and both examples have a
+    resources finalizer. For a running hub, stage the complete drop-in chart
+    and values first, then switch the existing parent directly to the new
+    source with the same child names and namespaces. Keep the old files until
+    the new source has reconciled, and test the handoff on a non-production
+    cluster before moving a running hub.
+
 ### Promoting a release to a hub
 
 A release reaches a hub through a pull request to that hub's repository which
@@ -339,9 +417,9 @@ changes the one line in `bootstrap/applicationsets.yaml`.
   reviewer through CODEOWNERS and branch protection without affecting a
   development hub.
 - Promotion should not depend on one person. The people who may promote to a
-  hub, and the people who may review for it, are groups, so that a release is
-  not held up when someone is away. How those groups are set up is open
-  question 2.
+    hub, and the people who may review for it, are groups, so that a release
+    is not held up when someone is away. How those groups are set up is
+    deferred item 1.
 - A development hub may set the release to `main` and behave as hubs do today.
 - Development, staging and production hubs each carry their own pin, so a
   release moves from one to the next as one small pull request per hub.
@@ -362,7 +440,8 @@ difference attached.
 1. Add `configRepoURL` and `chartsVersion` to the `bootstrap` and
    `applicationsets` charts, both defaulting to today's behavior. No hub
    changes.
-2. Start tagging releases of `oac-apps`.
+2. Add the Helm-mode `cluster-apps` path and required hub PR check before
+    adopting drop-ins on pinned hubs. Start tagging releases of `oac-apps`.
 3. Create the first hub repository for the next hub that is built from
    scratch, and bring that hub up from it. `compliant-dev-infra` is not that
    hub; it stays on `oac-apps` through this step.
@@ -439,13 +518,9 @@ difference attached.
   `hub-components-compliance` read cluster directories and the
   `compliance.yaml` marker. They need the configuration repository URL in the
   generator, not only in the chart source.
-- `cluster-apps` reads `apps/<hub>/` and needs the same.
-- Drop-ins under `apps/<hub>/` are raw Applications that name a chart at
-  `main`. In a hub repository each would carry the release again. Driving
-  per-hub components from the ApplicationSets instead, either by a marker as
-  compliance does now or by a list in the `applicationsets` values, would
-  fold them under the single pin and also address the component-list problem
-  in the Context section.
+- `cluster-apps` renders the hub's drop-in chart for a hub with a config
+    repository. Hub PRs that change the pin or drop-ins must pass the
+    render-and-validate check.
 - The `pure-cosi` overlay would reference its base across repositories with
   its own ref. Converting `pure-cosi` to a chart would avoid a second place
   where the version is written.
@@ -467,6 +542,9 @@ need a cluster and have not been done.
 - Argo CD behavior on a cluster: `ignoreMissingValueFiles` with a `$config`
   ref, and the YAML anchor surviving manifest parsing.
 - A release bump rolling through all four levels.
+- `cluster-apps` switching a running hub from directory mode to Helm mode
+    without pruning the existing child Applications, and both children
+    reconciling after a pin bump.
 - Argo CD reading a private hub repository as a `$config` ref source.
 - Whether the Applications in the Context table are in error on
   `bu-ist-demo-infra` today.
@@ -499,12 +577,10 @@ otherwise.
    move on its own? The pin allows either. One view from review is that a
    compliant hub simply starts at whatever release is current when it is
    created.
-3. Should per-hub components be driven by markers, as compliance is now, or
-   by a list in values, replacing the drop-ins? Review raised a related
-   point: "compliant" could be cluster metadata of the same kind as "GPU
-   cluster", so that cluster attributes are not managed through two
-   mechanisms. That is treated as an implementation detail and is not decided
-   here.
+3. Should the default component list use per-hub values or cluster metadata
+    to address the component-list problem in Context? For example,
+    "compliant" could be cluster metadata of the same kind as "GPU cluster".
+    This is separate from how the existing drop-ins use the pin.
 4. Do hubs that share an environment (for example development, staging and
    production for MOC 1.5) each get a repository, or share one with a
    directory per hub?
