@@ -1,0 +1,49 @@
+--- a/applicationsets/templates/hub/hosted-clusters.yaml
++++ b/applicationsets/templates/hub/hosted-clusters.yaml
+@@ -8,8 +8,8 @@
+   goTemplate: true
+   generators:
+     - git:
+-        repoURL: https://github.com/CCI-MOC/oac-apps.git
+-        revision: main
++        repoURL: {{ .Values.configRepoURL | default "https://github.com/CCI-MOC/oac-apps.git" | quote }}
++        revision: {{ .Values.configVersion | quote }}
+         directories:
+           - path: "hosted-clusters/{{ $hub }}/*"
+   template:
+@@ -18,9 +18,26 @@
+       namespace: openshift-gitops
+     spec:
+       project: default
++      {{- if .Values.configRepoURL }}
++      sources:
++        - repoURL: https://github.com/CCI-MOC/oac-apps.git
++          targetRevision: {{ .Values.chartsVersion | quote }}
++          path: charts/hosted-cluster
++          helm:
++            ignoreMissingValueFiles: true
++            valueFiles:
++              # Hub-level defaults (e.g. baseDomain, managementCluster) shared
++              # by every hosted cluster on this hub, layered under the
++              # per-cluster values.yaml so a cluster may still override them.
++              - "$config/hosted-clusters/{{ $hub }}/values.yaml"
++              - "$config/{{`{{.path.path}}`}}/values.yaml"
++        - repoURL: {{ .Values.configRepoURL | quote }}
++          targetRevision: {{ .Values.configVersion | quote }}
++          ref: config
++      {{- else }}
+       source:
+         repoURL: https://github.com/CCI-MOC/oac-apps.git
+-        targetRevision: main
++        targetRevision: {{ .Values.chartsVersion | quote }}
+         path: charts/hosted-cluster
+         helm:
+           ignoreMissingValueFiles: true
+@@ -30,6 +47,7 @@
+             # values.yaml so a cluster may still override them.
+             - "/hosted-clusters/{{ $hub }}/values.yaml"
+             - "/{{`{{.path.path}}`}}/values.yaml"
++      {{- end }}
+       destination:
+         server: https://kubernetes.default.svc
+         namespace: clusters

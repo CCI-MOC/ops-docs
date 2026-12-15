@@ -4,6 +4,10 @@ import markdownItGithubAlerts from "markdown-it-github-alerts";
 
 export default function (eleventyConfig) {
 	eleventyConfig.addPassthroughCopy("_assets");
+	// Supporting files that ADRs keep next to their README, such as example
+	// manifests and diffs, are not templates. Copy them verbatim so links
+	// from the published page resolve.
+	eleventyConfig.addPassthroughCopy("adrs/**/examples");
 	eleventyConfig.addPassthroughCopy({
 		"node_modules/mermaid/dist/mermaid.min.js": "_assets/mermaid.min.js",
 	});

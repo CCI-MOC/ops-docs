@@ -1,0 +1,32 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+    name: applicationsets
+    namespace: openshift-gitops
+spec:
+    project: default
+    source:
+        repoURL: https://github.com/CCI-MOC/oac-apps.git
+        targetRevision: &release v1.0.0
+        path: applicationsets
+        helm:
+            parameters:
+                -   name: hubName
+                    value: oac-prod-infra
+                -   name: configRepoURL
+                    value: https://github.com/CCI-MOC/hub-config-oac-prod-infra.git
+                -   name: chartsVersion
+                    value: *release
+                    forceString: true
+                # A commit of this repository. Leave the parameter out to
+                # read the configuration at `main`.
+                -   name: configVersion
+                    value: 4f1c2a9e7b3d5068a1c4e2f9b7d3a6c5e8f01b2d
+                    forceString: true
+    destination:
+        server: https://kubernetes.default.svc
+        namespace: openshift-gitops
+    syncPolicy:
+        automated:
+            prune: true
+            selfHeal: true
