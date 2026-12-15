@@ -47,6 +47,12 @@ under `applicationsets/templates/`, and five drop-in Applications under
 | Charts | 60 |
 | Directories keyed by hub name | 4 (`values/`, `hosted-clusters/`, `apps/`, `kustomize/pure-cosi/overlays/`) |
 
+These counts are from `41f44da`, the baseline for the examples. The
+repository has moved since. At `e5e39de` (2026-12-14) there is a fifth hub,
+`se-prod-hub`, which carries a compliance marker, and the `applicationsets`
+chart renders 18 ApplicationSets and 2 Applications. The design below does
+not depend on the counts.
+
 ### What works and should be kept
 
 The charts themselves are hub-agnostic. No chart template contains a hub or
@@ -95,6 +101,8 @@ the compliance layering EldritchJS described in [MOC-issues #803][803].
 - Each hub, together with its hosted clusters, gets its own configuration
   repository.
 - Each hub repository states which release of `oac-apps` the hub runs.
+- A hub repository may also state which commit of its own configuration
+  the hub runs. This is optional per hub and defaults to `main`.
 - Existing OAC hubs are not migrated. They are due to be decommissioned, and
   their directories are removed from `oac-apps` when they go.
 - `compliant-dev-infra` is not covered by that. It is proposed as the MOC 1.5
@@ -103,6 +111,9 @@ the compliance layering EldritchJS described in [MOC-issues #803][803].
   is in active development there against a mid-January deadline, and moving
   a running hub in the middle of that is not worth the disruption. When it
   moves is deferred item 6.
+- `se-prod-hub`, a second compliant hub added since the baseline, is in the
+  same position today: it reads `oac-apps` at `main`. Whether it starts on a
+  hub repository is part of deferred item 6.
 - Hub repositories are named `hub-config-<name>`.
 
 ### Repository layout
@@ -167,8 +178,9 @@ a hub which sets nothing keeps reading its configuration from `oac-apps`:
 An earlier sketch in [#802][802] derived the URL from the hub name
 (`CCI-MOC/<hub>-config`). Because every hub tracks `main`, the existing hubs
 would pick up that template on merge and look for repositories that do not
-exist. With the empty default, and with `chartsVersion` defaulting to
-`main`, existing hubs are unaffected and only a new hub sets either value.
+exist. With the empty default, and with `chartsVersion` and `configVersion`
+defaulting to `main`, existing hubs are unaffected and only a new hub sets
+any of the three values.
 Empty rather than the `oac-apps` URL because the templates have to tell the
 two cases apart: a hub with its own repository gets a second source, and one
 without keeps the single source it has today. It also keeps the repository
@@ -181,7 +193,11 @@ rendered for both cases (Helm 3.18.5, no cluster):
 | Case | Configuration source | Charts source |
 |---|---|---|
 | Existing hub, nothing set | `oac-apps` at `main`, one source | `oac-apps` at `main` |
-| New hub, both values set | hub repository at `main`, `$config` ref | `oac-apps` at `v1.0.0` |
+| New hub, URL and release set | hub repository at `main`, `$config` ref | `oac-apps` at `v1.0.0` |
+| New hub, all three set | hub repository at the pinned commit, `$config` ref | `oac-apps` at `v1.0.0` |
+
+The third row was not part of that render. It was run on a local cluster on
+2026-12-14; see "Tested on a local cluster" below.
 
 ### Visibility and access
 
@@ -265,6 +281,8 @@ spec:
           value: https://github.com/CCI-MOC/hub-config-moc-dev.git
         - name: chartsVersion
           value: *release
+        - name: configVersion
+          value: 4f1c2a9e7b3d5068a1c4e2f9b7d3a6c5e8f01b2d
   destination:
     server: https://kubernetes.default.svc
     namespace: openshift-gitops
@@ -275,7 +293,9 @@ spec:
 ```
 
 The YAML anchor means the release is typed once, so the templates and the
-charts cannot drift apart. The hub name `moc-dev` is a placeholder; the
+charts cannot drift apart. `configVersion` is the second version line and is
+described in the next section; a hub that leaves it out reads its
+configuration at `main`. The hub name `moc-dev` is a placeholder; the
 repository name follows from it as `hub-config-moc-dev`.
 
 ```mermaid
@@ -286,12 +306,53 @@ flowchart TD
     sets["ApplicationSets from the v1.0.0 templates"]
     appl["Generated Applications"]
     charts["charts/ from oac-apps at v1.0.0"]
-    vals["values/, hosted-clusters/, apps/ from the hub repository at main"]
+    vals["values/, hosted-clusters/, apps/ from the hub repository at configVersion (main unless pinned)"]
 
     op --> boot --> pin --> sets --> appl
     appl --> charts
     appl --> vals
 ```
+
+### Pinning the hub repository's own configuration
+
+The release pin alone leaves the hub repository read at `main`: the values
+files, the `hosted-clusters/` directories, the `compliance.yaml` and
+`signing.yaml` markers, and the drop-ins. Those changes are reviewed pull
+requests, but merge and deploy are the same event, and rolling the release
+pin back does not roll the values back.
+
+`configVersion` closes that. It is a second value in the same pin file,
+defaulting to `main`, and the templates use it everywhere they read the hub
+repository:
+
+- the `revision` of every git generator. These read the cluster directories
+  and the compliance and signing markers, which decide whether the compliance
+  chart sets are applied at all, so a pin on the values files alone would be
+  partial;
+- the `targetRevision` of every `ref: config` source;
+- `cluster-apps` and `hub-pure-cosi`.
+
+The bootstrap Application still reads `bootstrap/` at `main`. It is the only
+thing that does, and all it reads is the pin file. A hub that sets
+`configVersion` to a commit SHA or a protected tag then has two steps for a
+configuration change: review and merge the change, which deploys nothing,
+then move the pin by a second pull request. Reverting a pin commit restores
+both the release and the configuration it named.
+
+Every version a hub runs is selected in that one file. Hosted clusters
+follow their hub's pin; there is no per-cluster version.
+
+What it costs:
+
+- Every configuration change on a pinned hub takes two pull requests. For a
+  development hub that is overhead, which is why the value is optional and
+  defaults to `main`.
+- One commit covers every cluster on the hub. Promoting a change for one
+  hosted cluster also promotes whatever else has been merged for its siblings
+  since the last pin move.
+- A pin move is one reviewed decision, not an atomic change on the cluster.
+  Argo CD picks the changes up together, but Applications that are removed
+  as a result are pruned on their own schedule.
 
 ### What a generated Application becomes
 
@@ -314,15 +375,17 @@ values and their defaults are added to the chart in
 [applicationsets-values.diff](examples/applicationsets-values.diff). The
 `$config` prefix and the second source are emitted only when
 `configRepoURL` is set. A hub that sets neither it nor `chartsVersion`
-keeps one source, now written as a one-entry `sources` list, and reads the
-same paths as today; its rendered values and chart source are unchanged.
+keeps the single `source` it has today and reads the same paths; its
+rendered Application is unchanged. Writing that case as a one-entry `sources`
+list would rewrite every existing Application and break the chart's unit
+tests, so the templates keep `source` when there is no hub repository.
 That is why `configRepoURL` defaults to empty rather than to the `oac-apps`
 URL, and why the templates never need two sources pointing at the same
 repository.
 
 The git generators that walk hub directories change as well, with no chart
-source involved: the generator reads the hub repository, and the value
-files it points at move behind the same `$config` ref. See
+source involved: the generator reads the hub repository at `configVersion`,
+and the value files it points at move behind the same `$config` ref. See
 [hosted-clusters-template.diff](examples/hosted-clusters-template.diff).
 
 All three diffs are against `oac-apps` at `41f44da`, and both templates render
@@ -339,9 +402,11 @@ policy and values, it also lets an `oac-apps` chart follow `main` independently
 of the rest of the hub.
 
 For a hub with a config repository, make `apps/<hub>/` one Helm chart.
-`cluster-apps` passes `chartsVersion` and `configRepoURL` to it. Each existing
-drop-in moves under `templates/` and uses `chartsVersion` for its `oac-apps`
-source. Helm renders one Application per drop-in. There is one `Chart.yaml`
+`cluster-apps` reads it at `configVersion` and passes `chartsVersion`,
+`configRepoURL` and `configVersion` to it. Each existing drop-in moves under
+`templates/`, uses `chartsVersion` for its `oac-apps` source and
+`configVersion` for its `ref: config` source. Helm renders one Application
+per drop-in. There is one `Chart.yaml`
 per hub, including an empty chart if the hub has no drop-ins. Hubs that stay
 on `oac-apps` keep the directory-mode parent and their existing drop-ins.
 
@@ -398,7 +463,8 @@ distinguish a deliberate removal from an accidental omission.
 - A pin bump changes both desired chart revisions, but the children reconcile
     independently. Consider promotion complete when the parent is synced and
     both children are synced and healthy at the requested revision. Rolling
-    the pin back does not roll back values on the hub repo's `main`.
+    the release pin back does not roll back values on the hub repo's `main`;
+    a hub that also sets `configVersion` rolls both back together.
 - `cluster-apps` prunes removed Applications, and both examples have a
     resources finalizer. For a running hub, stage the complete drop-in chart
     and values first, then switch the existing parent directly to the new
@@ -409,7 +475,9 @@ distinguish a deliberate removal from an accidental omission.
 ### Promoting a release to a hub
 
 A release reaches a hub through a pull request to that hub's repository which
-changes the one line in `bootstrap/applicationsets.yaml`.
+changes the release line in `bootstrap/applicationsets.yaml`. On a hub that
+pins its configuration, a merged configuration change reaches the hub the
+same way, through a pull request that changes the `configVersion` line.
 
 - The pull request is the approval, and the repository history is the record
   of what the hub ran and when.
@@ -437,9 +505,9 @@ difference attached.
 
 ### Rollout
 
-1. Add `configRepoURL` and `chartsVersion` to the `bootstrap` and
-   `applicationsets` charts, both defaulting to today's behavior. No hub
-   changes.
+1. Add `configRepoURL`, `chartsVersion` and `configVersion` to the
+   `bootstrap` and `applicationsets` charts, all defaulting to today's
+   behavior. No hub changes.
 2. Add the Helm-mode `cluster-apps` path and required hub PR check before
     adopting drop-ins on pinned hubs. Start tagging releases of `oac-apps`.
 3. Create the first hub repository for the next hub that is built from
@@ -469,7 +537,10 @@ difference attached.
 
 ### Easier
 
-- Knowing what a hub runs. It is one line in one file, with history.
+- Knowing what a hub runs. It is one line in one file, with history, or two
+  lines on a hub that also pins its configuration.
+- Rolling a hub back. On a hub that pins its configuration, reverting the pin
+  commit restores the release and the values together.
 - Gating a compliant hub. Review and write access are settings on that hub's
   repository.
 - Changing a chart without touching production. Nothing moves until a hub
@@ -489,6 +560,9 @@ difference attached.
   stated in release notes.
 - There is one more level in the chain (bootstrap, `applicationsets`,
   ApplicationSets, Applications).
+- On a hub that pins its configuration, every configuration change takes two
+  pull requests, and one pin move promotes all of that hub's merged changes
+  at once, for every cluster on it.
 - The hub repository names a path inside `oac-apps`. Renaming
   `applicationsets/` would touch every hub repository.
 
@@ -514,13 +588,20 @@ difference attached.
 - Every template under `applicationsets/templates/` takes the configuration
   repository as a second source when the hub has one, and uses the pinned
   release for the chart source.
-- The git generators in `hosted-clusters`, `hosted-cluster-compliance` and
-  `hub-components-compliance` read cluster directories and the
-  `compliance.yaml` marker. They need the configuration repository URL in the
+- The git generators read cluster directories and the `compliance.yaml` and
+  `signing.yaml` markers. At `e5e39de` there are 10 of them in 6 templates:
+  `hosted-clusters`, `hosted-cluster-compliance`, `hub-components-compliance`,
+  `compliance-clusters`, `compliance-gpu-clusters` and `signing-clusters`.
+  They need the configuration repository URL and `configVersion` in the
   generator, not only in the chart source.
 - `cluster-apps` renders the hub's drop-in chart for a hub with a config
-    repository. Hub PRs that change the pin or drop-ins must pass the
+    repository, reads it at `configVersion` and passes the three values
+    down. Hub PRs that change the pin or drop-ins must pass the
     render-and-validate check.
+- `scripts/check_hub_policy_compliance.py` finds compliant hubs through
+  `hosted-clusters/<hub>/compliance.yaml` in `oac-apps`. Once those
+  directories move, it needs the hub repository as well, and so does the
+  rendered-chart check proposed in [MOC-issues #903][903].
 - The `pure-cosi` overlay would reference its base across repositories with
   its own ref. Converting `pure-cosi` to a chart would avoid a second place
   where the version is written.
@@ -533,15 +614,47 @@ difference attached.
   CD, created before bootstrap and rotated.
 - New hub repositories and their review rules are added in `moc-github`.
 
-### Not yet tested
+### Tested on a local cluster
 
 The counts, the per-hub render table and the example diffs were re-run from
-fresh clones with Helm 3.18.5 on 2026-12-07 and reproduce. The items below
-need a cluster and have not been done.
+fresh clones with Helm 3.18.5 on 2026-12-07 and reproduce. The
+`configVersion` changes to the example diffs were made after that. The three
+diffs were re-applied to `41f44da` and rendered with Helm 3.18.5 on
+2026-12-15: a hub that sets nothing renders the same as before the change,
+and a hub that sets the values gets the two sources and the pinned
+generator revision. The count and render tables were not re-run.
 
-- Argo CD behavior on a cluster: `ignoreMissingValueFiles` with a `$config`
-  ref, and the YAML anchor surviving manifest parsing.
-- A release bump rolling through all four levels.
+On 2026-12-14 the pin was exercised on a kind cluster with upstream Argo CD
+v3.5.12 (the 3.5 line, to match OpenShift GitOps 1.22 on the hubs), an
+in-cluster git server and an invented hub. This was not an MOC cluster and
+not OpenShift GitOps.
+
+- `ignoreMissingValueFiles` works with a `$config` ref, and the YAML anchor
+  survives manifest parsing.
+- A release bump rolls through all four levels.
+- A commit SHA works as a git generator `revision`, including through the
+  matrix generators that read the compliance marker. A tag works the same
+  way.
+- With `configVersion` set, a new cluster directory, a removed compliance
+  marker and a changed values file on the hub repository's `main` did not
+  deploy. Moving `configVersion` deployed all three.
+- Reverting the pin commits restored the earlier release, values, cluster
+  list and compliance Applications.
+- A drop-in rendered by Helm-mode `cluster-apps` followed both pins. The two
+  pins were moved in one commit for that test, not each on its own.
+
+One result needs care. When the pin move removed the compliance marker, the
+compliance Applications took about 10 minutes to go. On kind those
+Applications never sync, because there is no OLM, so this says nothing about
+how the prune behaves on a real hub.
+
+### Not yet tested
+
+The items below need an MOC cluster and have not been done.
+
+- The ApplicationSets driven by ACM placements. kind has no ACM, so they
+  were rendered but never generated Applications.
+- Pruning synced Applications when a pin move removes them.
 - `cluster-apps` switching a running hub from directory mode to Helm mode
     without pruning the existing child Applications, and both children
     reconciling after a pin bump.
@@ -589,7 +702,9 @@ otherwise.
 6. `compliant-dev-infra` stays on `oac-apps` at `main` for now (see the
    Decision). When does it move to a hub repository, and what is the trigger:
    the compliance work landing, the first hub repository having been proven
-   on another hub, or something else?
+   on another hub, or something else? The same question applies to
+   `se-prod-hub`. Until a compliant hub moves, a merge to `main` still
+   reaches it.
 7. Should each hub repository record the `oac-infra` commit the hub was built
    or last updated from?
 
@@ -607,6 +722,8 @@ otherwise.
   staging and production clusters
 - [MOC-issues #831][831]: Remove patch-operator: move its Patches to ACM
   ConfigurationPolicies
+- [MOC-issues #903][903]: image, registry and privileged-pod checks on
+  rendered charts (the CI layer of [#803][803])
 - [Multi-hub values layering design][multihub] in `oac-apps`
 - [ops-docs PR #49][ops49]: Split platform configuration into public and
   private repositories
@@ -619,6 +736,7 @@ otherwise.
 [803]: https://github.com/CCI-MOC/MOC-issues/issues/803
 [804]: https://github.com/CCI-MOC/MOC-issues/issues/804
 [831]: https://github.com/CCI-MOC/MOC-issues/issues/831
+[903]: https://github.com/CCI-MOC/MOC-issues/issues/903
 [multihub]: https://github.com/CCI-MOC/oac-apps/blob/d51317683a6b262c7d1470a113710ef134750cbf/docs/superpowers/specs/2026-08-26-multi-hub-values-layering-design.md
 [ops49]: https://github.com/CCI-MOC/ops-docs/pull/49
 [ops59]: https://github.com/CCI-MOC/ops-docs/pull/59

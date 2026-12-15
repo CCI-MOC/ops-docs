@@ -9,7 +9,7 @@ spec:
     source:
         {{- if .Values.configRepoURL }}
         repoURL: {{ .Values.configRepoURL | quote }}
-        targetRevision: main
+        targetRevision: {{ .Values.configVersion | quote }}
         path: {{ printf "apps/%s" $hub | quote }}
         helm:
             parameters:
@@ -18,6 +18,9 @@ spec:
                     forceString: true
                 -   name: configRepoURL
                     value: {{ .Values.configRepoURL | quote }}
+                    forceString: true
+                -   name: configVersion
+                    value: {{ .Values.configVersion | quote }}
                     forceString: true
         {{- else }}
         repoURL: https://github.com/CCI-MOC/oac-apps.git

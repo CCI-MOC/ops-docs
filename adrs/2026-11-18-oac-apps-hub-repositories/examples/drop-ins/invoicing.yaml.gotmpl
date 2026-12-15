@@ -17,7 +17,7 @@ spec:
                     - $config/values/oac-prod-infra/invoicing.yaml
                     - $config/values/oac-prod-infra/local-cluster/invoicing.yaml
         -   repoURL: {{ required "configRepoURL must be set" .Values.configRepoURL | quote }}
-            targetRevision: main
+            targetRevision: {{ required "configVersion must be set" .Values.configVersion | quote }}
             ref: config
     destination:
         server: https://kubernetes.default.svc

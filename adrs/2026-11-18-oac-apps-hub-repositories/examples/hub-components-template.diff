@@ -1,18 +1,10 @@
 --- a/applicationsets/templates/hub/hub-components.yaml
 +++ b/applicationsets/templates/hub/hub-components.yaml
-@@ -40,15 +40,25 @@
+@@ -40,15 +40,30 @@
        name: "hub-{{`{{component}}`}}"
      spec:
        project: default
--      source:
--        repoURL: https://github.com/CCI-MOC/oac-apps.git
--        targetRevision: main
--        path: "charts/{{`{{component}}`}}"
--        helm:
--          ignoreMissingValueFiles: true
--          valueFiles:
--            - "/values/{{ $hub }}/{{`{{component}}`}}.yaml"
--            - "/values/{{ $hub }}/local-cluster/{{`{{component}}`}}.yaml"
++      {{- if .Values.configRepoURL }}
 +      sources:
 +        - repoURL: https://github.com/CCI-MOC/oac-apps.git
 +          targetRevision: {{ .Values.chartsVersion | quote }}
@@ -20,18 +12,23 @@
 +          helm:
 +            ignoreMissingValueFiles: true
 +            valueFiles:
-+            {{- if .Values.configRepoURL }}
 +              - "$config/values/{{ $hub }}/{{`{{component}}`}}.yaml"
 +              - "$config/values/{{ $hub }}/local-cluster/{{`{{component}}`}}.yaml"
-+            {{- else }}
-+              - "/values/{{ $hub }}/{{`{{component}}`}}.yaml"
-+              - "/values/{{ $hub }}/local-cluster/{{`{{component}}`}}.yaml"
-+            {{- end }}
-+        {{- if .Values.configRepoURL }}
 +        - repoURL: {{ .Values.configRepoURL | quote }}
-+          targetRevision: main
++          targetRevision: {{ .Values.configVersion | quote }}
 +          ref: config
-+        {{- end }}
++      {{- else }}
+       source:
+         repoURL: https://github.com/CCI-MOC/oac-apps.git
+-        targetRevision: main
++        targetRevision: {{ .Values.chartsVersion | quote }}
+         path: "charts/{{`{{component}}`}}"
+         helm:
+           ignoreMissingValueFiles: true
+           valueFiles:
+             - "/values/{{ $hub }}/{{`{{component}}`}}.yaml"
+             - "/values/{{ $hub }}/local-cluster/{{`{{component}}`}}.yaml"
++      {{- end }}
        destination:
          server: https://kubernetes.default.svc
        # Same reason as in all-managed-clusters.yaml: the ACM observability

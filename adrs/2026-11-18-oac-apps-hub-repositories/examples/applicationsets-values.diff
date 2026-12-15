@@ -1,8 +1,7 @@
 diff --git a/applicationsets/values.yaml b/applicationsets/values.yaml
-index cea1100..08cfda7 100644
 --- a/applicationsets/values.yaml
 +++ b/applicationsets/values.yaml
-@@ -2,3 +2,11 @@
+@@ -2,3 +2,15 @@
  # per-hub by the bootstrap Application and has no safe default, so it is
  # left empty here and enforced with `required` in every template.
  hubName: ""
@@ -14,3 +13,7 @@ index cea1100..08cfda7 100644
 +# take their charts from. A hub with its own repository pins a
 +# release here.
 +chartsVersion: main
++# configVersion is the revision of the hub's configuration that the
++# git generators and the `ref: config` source read. A hub that pins
++# its own configuration sets a commit or a protected tag here.
++configVersion: main
