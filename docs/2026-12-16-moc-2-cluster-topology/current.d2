@@ -1,0 +1,215 @@
+vars: {
+  d2-config: {
+    layout-engine: tala
+    theme: "Neutral Default"
+    dark-theme: "Dark Mauve"
+    title: "Open Accelerator cluster topology"
+    description: "Clusters by site and environment. At MGHPCC, Open Accelerator, Secure Enclave and BU IS&T run OpenShift hubs with ACM and HyperShift that host the control planes of their hosted clusters; se-core and moc-infra are standalone clusters serving Tang. moc-services on Amazon EKS provides Keycloak login for all OpenShift clusters."
+  }
+}
+
+grid-columns: 2
+horizontal-gap: 40
+
+classes: {
+  plain: {
+    label: ""
+    style.fill: transparent
+    style.stroke: transparent
+  }
+  site: {
+    style.font-size: 28
+    style.border-radius: 12
+  }
+  group: {
+    style.font-size: 22
+    style.border-radius: 10
+  }
+  env: {
+    direction: down
+    style.font-size: 18
+    style.border-radius: 8
+  }
+  stack: {
+    label: ""
+    grid-rows: 1
+    grid-gap: 14
+    style.fill: transparent
+    style.stroke: transparent
+  }
+  hub: {
+    style.stroke-width: 3
+    style.bold: true
+    style.border-radius: 6
+  }
+  hosted: {
+    style.border-radius: 6
+  }
+  virtual: {
+    style.border-radius: 6
+    style.stroke-dash: 4
+  }
+  standalone: {
+    style.stroke: "#bf4520"
+    style.stroke-width: 3
+    style.bold: true
+    style.border-radius: 6
+  }
+  service: {
+    shape: rectangle
+    style.border-radius: 0
+    style.stroke: "#6b7280"
+  }
+}
+
+mghpcc: "MGHPCC" {
+  class: site
+  grid-columns: 1
+  grid-gap: 40
+  envs: "Environments" {
+    class: group
+    grid-columns: 1
+    grid-gap: 30
+    oac: "Open Accelerator" {
+      class: group
+      grid-columns: 3
+      grid-gap: 30
+      oac_dev: "Development\n*.oac.int.massopen.cloud" {
+        class: env
+        oac-dev-infra: "oac-dev-infra\nhub" {class: hub}
+        hosted: {
+          class: stack
+          oac-dev-workload0: "oac-dev-workload0" {class: hosted}
+          oac-dev-workload1: "oac-dev-workload1\nOpenShift Virtualization" {class: hosted}
+          oac-dev-workload2: "oac-dev-workload2\nvirtual workers" {class: virtual}
+        }
+      }
+      oac_prod: "Production\n*.oac.massopen.cloud" {
+        class: env
+        oac-prod-infra: "oac-prod-infra\nhub" {class: hub}
+        hosted: {
+          class: stack
+          oac-prod-workload0: "oac-prod-workload0" {class: hosted}
+        }
+      }
+      oac_infra: "Infrastructure services" {
+        class: env
+        oac-bastion: "OAC bastion\ngw.oac.int.massopen.cloud\nnet boot during cluster install" {class: service}
+      }
+    }
+    se: "Secure Enclave · FIPS" {
+      class: group
+      grid-columns: 3
+      grid-gap: 30
+      compliant_dev: "Development · compliant-dev\n*.nist.int.massopen.cloud" {
+        class: env
+        compliant-dev-infra: "compliant-dev-infra\nhub" {class: hub}
+        hosted: {
+          class: stack
+          compliant-dev-workload0: "compliant-dev-workload0\nGPU workers" {class: hosted}
+          andalusia: "andalusia\nvirtual workers" {class: virtual}
+        }
+      }
+      se: "Production\n*.se.massopen.cloud" {
+        class: env
+        se-prod-hub: "se-prod-hub\nhub · 3 control, 5 workers" {class: hub}
+        hosted: {
+          class: stack
+          se-staging-workload0: "se-staging-workload0\n2 workers" {class: hosted}
+        }
+      }
+      se_infra: "Infrastructure services" {
+        class: env
+        se-core: "se-core\nstandalone · 3-node compact\nTPM disk encryption · Tang ×3\nfor all SE clusters, not via the hub" {class: standalone}
+      }
+    }
+    bu: "BU IS&T demo" {
+      class: group
+      grid-columns: 1
+      grid-gap: 30
+      bu: "Demo\n*.bu-ist-demo.int.massopen.cloud" {
+        class: env
+        bu-ist-demo-infra: "bu-ist-demo-infra\nhub" {class: hub}
+        hosted: {
+          class: stack
+          bu-ist-demo-workload0: "bu-ist-demo-workload0" {class: hosted}
+        }
+      }
+    }
+  }
+  individual: "Individual clusters" {
+    class: group
+    moc: "moc-infra-config" {
+      class: env
+      moc-infra: "moc-infra\nstandalone · 3-node\nTang for compliant development\nmonitoring of all servers" {class: standalone}
+    }
+  }
+}
+
+right: {
+  class: plain
+  grid-columns: 1
+  grid-gap: 40
+  aws: "AWS" {
+    class: site
+    grid-columns: 1
+    grid-gap: 40
+    moc-services: "moc-services\nAmazon EKS cluster" {
+      class: env
+      grid-columns: 2
+      grid-gap: 20
+      keycloak: "Keycloak\nOIDC for the OpenShift clusters" {class: service}
+      ldap: "389ds LDAP\nadmin accounts, realm moc-admin" {class: service}
+      postgres: "Postgres\nKeycloak database" {class: service}
+      argocd: "Argo CD\nGitOps for this cluster" {class: service}
+    }
+  }
+  legend: "Legend" {
+    grid-columns: 1
+    grid-gap: 16
+    style.font-size: 18
+    style.stroke-dash: 4
+    style.stroke: "#6b7280"
+    style.stroke-width: 2
+    style.fill: transparent
+    hub: "Hub\nOpenShift · ACM · HyperShift · Argo CD" {class: hub}
+    hosted: "Hosted cluster\ncontrol plane runs on its hub" {class: hosted}
+    virtual: "Virtual hosted cluster\nworkers are VMs on another cluster" {class: virtual}
+    standalone: "Standalone cluster\nno hub" {class: standalone}
+    service: "Service or host\nnot an OpenShift cluster" {class: service}
+  }
+}
+
+version: "v2026.12.16" {
+  shape: text
+  near: top-right
+  style.font-size: 20
+}
+
+footnote: |md
+  **Revisions**
+
+  - 2026-12-15, review feedback: se-core serves Tang to every SE cluster directly; moc-infra added.
+  - 2026-12-15, aligned with the draft architecture diagrams: grouped by site, compliant development as Secure Enclave development, moc-services, OAC bastion, oac-dev-workload2 as virtual cluster.
+  - 2026-12-16, measured on the clusters: andalusia is a virtual cluster on compliant-dev-workload0.
+  - Feedback from further colleagues: to be done.
+| {
+  near: bottom-center
+}
+
+mghpcc.envs.se.se.se-prod-hub -> mghpcc.envs.se.se.hosted.se-staging-workload0: "hosts control plane"
+mghpcc.envs.se.compliant_dev.compliant-dev-infra -> mghpcc.envs.se.compliant_dev.hosted.compliant-dev-workload0: "hosts control plane"
+mghpcc.envs.se.compliant_dev.compliant-dev-infra -> mghpcc.envs.se.compliant_dev.hosted.andalusia
+mghpcc.envs.oac.oac_prod.oac-prod-infra -> mghpcc.envs.oac.oac_prod.hosted.oac-prod-workload0: "hosts control plane"
+mghpcc.envs.oac.oac_dev.oac-dev-infra -> mghpcc.envs.oac.oac_dev.hosted.oac-dev-workload0: "hosts control plane"
+mghpcc.envs.oac.oac_dev.oac-dev-infra -> mghpcc.envs.oac.oac_dev.hosted.oac-dev-workload1
+mghpcc.envs.oac.oac_dev.oac-dev-infra -> mghpcc.envs.oac.oac_dev.hosted.oac-dev-workload2
+mghpcc.envs.bu.bu.bu-ist-demo-infra -> mghpcc.envs.bu.bu.hosted.bu-ist-demo-workload0: "hosts control plane"
+mghpcc.envs.se.compliant_dev.hosted.compliant-dev-workload0 -> mghpcc.envs.se.compliant_dev.hosted.andalusia: "VMs" {style.stroke-dash: 4}
+mghpcc.envs.oac.oac_dev.hosted.oac-dev-workload1 -> mghpcc.envs.oac.oac_dev.hosted.oac-dev-workload2: "VMs" {style.stroke-dash: 4}
+mghpcc.individual.moc.moc-infra -> mghpcc.envs.se.compliant_dev: "Tang" {style.stroke: "#bf4520"}
+mghpcc.envs.se.se_infra.se-core -> mghpcc.envs.se.se.se-prod-hub: "Tang" {style.stroke: "#bf4520"}
+mghpcc.envs.se.se_infra.se-core -> mghpcc.envs.se.se.hosted.se-staging-workload0: "Tang" {style.stroke: "#bf4520"}
+right.aws.moc-services.keycloak -- right.aws.moc-services.postgres
+right.aws.moc-services.keycloak -- right.aws.moc-services.ldap
+right.aws.moc-services.keycloak -> mghpcc: "OIDC login"

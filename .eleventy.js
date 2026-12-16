@@ -4,6 +4,7 @@ import markdownItGithubAlerts from "markdown-it-github-alerts";
 
 export default function (eleventyConfig) {
 	eleventyConfig.addPassthroughCopy("_assets");
+	eleventyConfig.addPassthroughCopy("docs/**/*.svg");
 	eleventyConfig.addPassthroughCopy({
 		"node_modules/mermaid/dist/mermaid.min.js": "_assets/mermaid.min.js",
 	});
