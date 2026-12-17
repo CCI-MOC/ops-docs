@@ -2,8 +2,13 @@ import markdownIt from "markdown-it";
 import markdownItAnchor from "markdown-it-anchor";
 import markdownItGithubAlerts from "markdown-it-github-alerts";
 
+const image_file_extensions = ["svg", "png", "jpg", "jpeg"]
+
 export default function (eleventyConfig) {
 	eleventyConfig.addPassthroughCopy("_assets");
+	for (const ext of image_file_extensions) {
+		eleventyConfig.addPassthroughCopy(`docs/**/*.${ext}`);
+	}
 	eleventyConfig.addPassthroughCopy({
 		"node_modules/mermaid/dist/mermaid.min.js": "_assets/mermaid.min.js",
 	});
